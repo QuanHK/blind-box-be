@@ -1,0 +1,123 @@
+version: "3.9"
+
+services:
+  # ========================
+  # SQL SERVER DATABASE
+  # ========================
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: mssql
+    environment:
+      ACCEPT_EULA: "Y"
+      SA_PASSWORD: "Quanct@123"
+    ports:
+      - "1433:1433"
+    volumes:
+      - mssql_data:/var/opt/mssql
+      - ./sqlserver-init:/docker-entrypoint-initdb.d
+    networks:
+      - blind-box-network
+
+
+  # ========================
+  # ACCOUNT SERVICE
+  # ========================
+  account-service:
+    build:
+      context: ./MSAccount_se182750
+    container_name: account-service
+    ports:
+      - "8080:8080"
+    depends_on:
+      - mssql
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:sqlserver://mssql:1433;databaseName=MSS301Summer25DBAccount;encrypt=true;trustServerCertificate=true
+      SPRING_DATASOURCE_USERNAME: sa
+      SPRING_DATASOURCE_PASSWORD: Quanct@123
+    networks:
+      - blind-box-network
+
+  # ========================
+  # BRAND SERVICE
+  # ========================
+  brand-service:
+    build:
+      context: ./MSBrand_se182750
+    container_name: brand-service
+    ports:
+      - "8082:8082"
+    depends_on:
+      - mssql
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:sqlserver://mssql:1433;databaseName=MSS301Summer25DBBrand;encrypt=true;trustServerCertificate=true
+      SPRING_DATASOURCE_USERNAME: sa
+      SPRING_DATASOURCE_PASSWORD: Quanct@123
+    networks:
+      - blind-box-network
+
+  # ========================
+  # BLIND BOX SERVICE
+  # ========================
+  blind-box-service:
+    build:
+      context: ./MSBlindBox_se182750
+    container_name: blind-box-service
+    ports:
+      - "8081:8081"
+    depends_on:
+      - mssql
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:sqlserver://mssql:1433;databaseName=MSS301Summer25DBBlindBox;encrypt=true;trustServerCertificate=true
+      SPRING_DATASOURCE_USERNAME: sa
+      SPRING_DATASOURCE_PASSWORD: Quanct@123
+      BRAND_SERVICE_URL: http://brand-service:8082
+    networks:
+      - blind-box-network
+
+  # ========================
+  # API GATEWAY
+  # ========================
+  api-gateway:
+    build:
+      context: ./APIGateway_se182750
+    container_name: api-gateway
+    ports:
+      - "9090:9090"
+    depends_on:
+      - account-service
+      - blind-box-service
+      - brand-service
+    environment:
+      # ======================
+      # SERVICE URLS
+      # ======================
+      ACCOUNT_SERVICE_URL: http://account-service:8080
+      BLIND_BOX_SERVICE_URL: http://blind-box-service:8081
+      BRAND_SERVICE_URL: http://brand-service:8082
+
+      # ======================
+      # JWT CONFIG
+      # ======================
+      JWT_SECRET: F6cma6JvUYrQ6wRxm8aylVXZ3sZjW+M+pL6fZdhvI40NMGvHhZBsR2YAwY2Z4Ktn
+      JWT_ACCESS_TTL_SECONDS: 900
+
+      # ======================
+      # CORS CONFIG
+      # ======================
+      APP_CORS_ALLOWED_ORIGINS: http://localhost:5173,http://localhost:9090
+
+      # ======================
+      # TIMEZONE & NAME
+      # ======================
+      SPRING_APPLICATION_NAME: api-gateway
+      TZ: Asia/Ho_Chi_Minh
+    networks:
+      - blind-box-network
+
+
+volumes:
+  mssql_data:
+
+networks:
+  blind-box-network:
+    driver: bridge
